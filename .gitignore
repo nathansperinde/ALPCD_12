@@ -4,8 +4,7 @@ __pycache__/
 .DS_Store
 .env
 .env.*
-# Dados públicos guardados em execução; preservar a política de cache de Nathan.
+# Cache de respostas públicas da API.
 fitlib/cache.json
-AeB/cache.json
 # Treinos locais pertencem ao computador.
 workouts/*.json

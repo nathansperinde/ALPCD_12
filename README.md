@@ -122,7 +122,7 @@ ALPCD_12/
 │   ├── extras.py          # Pesquisa textual, comparação, dificuldade e ingredientes
 │   └── workouts.py        # Nomes portugueses, treinos JSON e templates wger
 ├── workouts/              # Dados locais dos treinos; não é um módulo Python
-├── docs/                  # Enunciado, análise e explicações por funcionalidade
+├── docs/                  # Análise e explicações por funcionalidade
 ├── pyproject.toml         # Requisitos e dependências
 └── uv.lock                # Versões das dependências
 ```
@@ -190,46 +190,28 @@ filtro `transform` para aplicar o limite de resultados.
 
 | Tema | Guias |
 |---|---|
-| Alíneas A–E | [A](docs/Exercises/A_Exercises.md), [B](docs/Exercises/B_Exercises.md), [C](docs/Exercises/C_Exercises.md), [D](docs/Exercises/D_Exercises.md), [E](docs/Exercises/E_Exercises.md) |
-| Extras X1–X4 | [Pesquisa textual](docs/Extras/X1.md), [comparação](docs/Extras/X2.md), [dificuldade e nutrição](docs/Extras/X3_X4.md) |
-| TCLI e conta | [Lógica](docs/tcli/XTcli.md), [login](docs/tcli/XTcli_login.md), [criação de contas](docs/tcli/XTcli_criacao_contas.md) |
-| Treinos | [Menus](docs/tcli/XTcli_treinos.md), [módulo workouts](docs/tcli/XWorkouts.md) |
-| Cache | [Contrato e modos](docs/CACHE.md) |
-| Requisitos e análise | [Enunciado](docs/ALPCD___TP1__26-1.pdf), [notebook das regex](docs/analysis_type.ipynb) |
+| Alíneas A–E | [A](docs/fitcli/exercises/a_top.md), [B](docs/fitcli/exercises/b_search.md), [C](docs/fitcli/exercises/c_type.md), [D](docs/fitcli/exercises/d_equipment.md), [E](docs/fitcli/exercises/e_workout.md) |
+| Extras X1–X4 | [Pesquisa textual](docs/fitcli/extras/x1_find.md), [comparação](docs/fitcli/extras/x2_compare.md), [dificuldade](docs/fitcli/extras/x3_difficulty.md), [nutrição](docs/fitcli/extras/x4_ingredient.md) |
+| TCLI e conta | [Lógica](docs/tcli/xt1_overwiew.md), [login](docs/tcli/xt2_auth_login.md), [criação de contas](docs/tcli/xt3_auth_registration.md) |
+| Treinos | [Menus](docs/tcli/xt4_workout_menus.md), [módulo workouts](docs/tcli/xt5_workout_operations.md) |
+| Cache | [Contrato e modos](docs/shared/cache.md) |
+| Análise | [Notebook das regex](docs/analysis/effort_regex.ipynb) |
 
-Os cinco guias de `docs/tcli/` seguem o mesmo formato: **Parte 1 — funcionamento**,
-com diagramas Mermaid divididos por operação, e **Parte 2 — código explicado**,
-com trechos do código atual e tabelas linha por linha. Funções partilhadas têm um
-único guia responsável e são ligadas a partir dos restantes, evitando repetição.
-Este README da raiz é o único README do repositório e o ponto de entrada oficial.
+Os guias das alíneas D e E e os cinco guias de `docs/tcli/` apresentam o
+funcionamento por operação, com diagramas Mermaid, decisões, exemplos e regras.
+Os exemplos descrevem a entrada, o processamento e a saída de cada operação.
+As funções partilhadas são explicadas nos respetivos guias.
 
 ## Estado e limitações
 
-- A ordenação decrescente da frequência por equipamento na alínea D ainda está
-  pendente; a contagem já está implementada.
+- A alínea D conta menções nas descrições e apresenta os equipamentos por frequência decrescente.
 - A classificação de esforço e a dificuldade usam regras e regex exploratórias;
   a pontuação de dificuldade não é uma avaliação científica individual.
 - Ingredientes são pesquisados em inglês, numa página de até 50 registos. A base
   colaborativa pode ter nomes repetidos, valores ausentes ou registos inconsistentes.
 - O TCLI suporta treinos simples com séries fixas. Não oferece ativação de rotinas,
-  repetição semanal, registo de execuções nem histórico. O helper antigo
-  `post_record` foi arquivado em `../ignore/post_record.py`, fora do repositório.
+  repetição semanal, registo de execuções nem histórico.
 - Uma exportação interrompida pode deixar um template incompleto. Os POSTs não são
   repetidos automaticamente nem existe rollback dos objetos já criados.
-- O notebook conserva uma divergência entre limiares descritos no texto e usados
-  no código; a reorganização não alterou esses resultados.
-
-## Verificação local
-
-Para verificar a ajuda e a sintaxe sem aceder à conta:
-
-```bash
-uv run python fitcli.py --help
-uv run python fitcli.py workout --help
-uv run python -m compileall -q fitcli.py tcli.py fitlib
-```
-
-A cópia atual não inclui uma pasta `tests/`. Os testes simulados executados durante
-as alterações anteriores não constituem uma suite distribuída nesta versão.
-Consultar a ajuda não executa consultas; os restantes exemplos podem fazer pedidos
-à API e, no TCLI, ações de conta dependem das escolhas explícitas do utilizador.
+- A análise do notebook seleciona palavras com pelo menos 6 ocorrências e 66,67%
+  de associação a um dos grupos musculares.

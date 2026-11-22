@@ -94,11 +94,11 @@ flowchart TD
 
 | Função | Local | Responsabilidade |
 |---|---|---|
-| Comando `search` | [fitcli.py](../../fitcli.py) | Receber ALVO/N, validar entrada e apresentar resultados |
-| `_matching_ids` | [exercises.py](../../fitlib/exercises.py) | Procurar nomes nos catálogos |
-| `search_exercises` | [exercises.py](../../fitlib/exercises.py) | Resolver filtros e reunir os resultados |
+| Comando `search` | [fitcli.py](../../../fitcli.py) | Receber ALVO/N, validar entrada e apresentar resultados |
+| `_matching_ids` | [exercises.py](../../../fitlib/exercises.py) | Procurar nomes nos catálogos |
+| `search_exercises` | [exercises.py](../../../fitlib/exercises.py) | Resolver filtros e reunir os resultados |
 | `unique`, interna | `search_exercises` | Eliminar IDs repetidos e rejeitar itens sem inglês |
-| `get_list` | [api.py](../../fitlib/api.py) | Paginar e contar apenas os itens aceites |
+| `get_list` | [api.py](../../../fitlib/api.py) | Paginar e contar apenas os itens aceites |
 
 <details>
 <summary><strong>Ver o código completo de search_exercises()</strong></summary>
@@ -152,7 +152,7 @@ consultar filtros → normalizar e eliminar duplicados**.
 
 ## 5. Exemplo de união
 
-Exemplo ilustrativo, não obtido da API:
+Considere dois filtros que devolvem estes IDs:
 
 | Origem | IDs recebidos | IDs acrescentados |
 |---|---|---|
@@ -169,20 +169,12 @@ Se N for 2, a função termina após obter os dois primeiros resultados aceites.
 - São consultas públicas: não existe token de conta.
 - Pode haver menos resultados do que os pedidos, mesmo com um alvo válido.
 - Esta alínea procura **músculos/categorias**. Para palavras no nome ou descrição
-  do exercício, utilizar o extra [X1](../Extras/X1.md).
+  do exercício, utilizar o extra [X1](../extras/x1_find.md).
 
-Mais detalhes em [CACHE.md](../CACHE.md).
+Mais detalhes em [cache](../../shared/cache.md).
 
-## 7. O que verificar
+## Exemplo de entrada, processamento e saída
 
-| Situação | Comportamento esperado |
-|---|---|
-| Alvo vazio ou N menor que 1 | Erro antes de consultar os catálogos |
-| Nenhum músculo/categoria correspondente | Mensagem de alvo não encontrado |
-| Mesmo ID em vários filtros | Aparece apenas uma vez |
-| Nomes iguais em IDs diferentes | Podem aparecer ambos: a identidade é o ID |
-| Exercício sem inglês | Não é aceite nem contado |
-| `--refresh` ativo | Atualiza catálogos e páginas de exercícios |
-
-Os exemplos de execução podem aceder à API. O código mostrado foi retirado do
-ficheiro atual; os diagramas descrevem o fluxo, sem introduzir novas regras.
+- **Entrada:** Alvo `back`, limite 3; dois filtros devolvem os IDs `10, 20` e `20, 30`.
+- **Processamento:** Resolver os IDs dos músculos/categorias, reunir os filtros e aceitar cada ID uma única vez.
+- **Saída:** Lista com os exercícios `10, 20, 30`. Se o limite for 2, terminar após os dois primeiros aceites.

@@ -126,7 +126,7 @@ Considere-se uma quantidade pretendida de 150 gramas e dois valores nutricionais
 
 Quando um nutriente está ausente ou não pode ser convertido num número, a função devolve `None`, representado como `null` na saída JSON.
 
-Estes exemplos são simulados e servem exclusivamente para explicar o funcionamento do algoritmo.
+O mesmo fator de conversão é aplicado a todos os nutrientes disponíveis.
 
 ## 7. Campos devolvidos
 
@@ -216,7 +216,7 @@ def ingredient_info(name: str, limit: int = 5, grams: float = 100.0,
 
 A utilização de funções auxiliares permite distinguir a obtenção dos dados, a conversão numérica e a construção da resposta.
 
-## 9. Exemplo de resultados históricos
+## 9. Registos com o mesmo nome
 
 O material original de desenvolvimento apresenta diferentes registos com o nome `Banana`, mas com valores nutricionais distintos.
 
@@ -226,7 +226,7 @@ O material original de desenvolvimento apresenta diferentes registos com o nome 
 | Banana | 336,0 | 0,0 | 78,6 | 1,1 |
 | Banana | 200,0 | 3,6 | 26,0 | 9,0 |
 
-Estes valores foram preservados como exemplo histórico e não foram novamente verificados na API.
+A tabela ilustra como registos com o mesmo nome podem apresentar valores diferentes.
 
 A existência de registos com o mesmo nome demonstra que a pesquisa não garante, por si só, a identificação de uma composição nutricional única ou fiável.
 
@@ -259,16 +259,8 @@ Para informações adicionais, consultar a [documentação da cache](../../share
 
 Os resultados devem, portanto, ser interpretados como informações provenientes da base consultada.
 
-## 12. Verificação
+## Exemplo de entrada, processamento e saída
 
-| Cenário | Resultado esperado |
-|---|---|
-| Nome sem palavras válidas | Erro de validação |
-| Quantidade igual ou inferior a zero | Erro de validação |
-| Ingrediente sem todas as palavras pesquisadas | Excluído |
-| Nutriente ausente ou inválido | `null` |
-| Pedido de 150 g | Valores multiplicados por 1,5 |
-| `--refresh` | Atualização dos dados públicos |
-| Ausência de correspondências | Mensagem de erro |
-
-Os exemplos numéricos são ilustrativos ou históricos e não representam uma nova validação da API real.
+- **Entrada:** Quantidade de 150 g e um registo com 165 kcal e 3,6 g de gordura por 100 g.
+- **Processamento:** Converter os valores numéricos e multiplicar cada um por 150/100 = 1,5.
+- **Saída:** 247,5 kcal e 5,4 g de gordura. Os restantes nutrientes seguem a mesma proporção; valores ausentes ou inválidos são `null`.

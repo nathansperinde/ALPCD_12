@@ -68,11 +68,11 @@ O pedido usa estes parâmetros:
 
 | Parte | Local | Responsabilidade |
 |---|---|---|
-| Comando `top` | [fitcli.py](../../fitcli.py) | Receber argumentos, validar N e apresentar a saída |
-| `top_exercises` | [exercises.py](../../fitlib/exercises.py) | Preparar os parâmetros e delegar a consulta |
-| `_format` | [exercises.py](../../fitlib/exercises.py) | Selecionar a tradução inglesa e organizar os campos |
-| `get_list` | [api.py](../../fitlib/api.py) | Paginar, aplicar a transformação e contar os itens aceites |
-| `get_data` | [api.py](../../fitlib/api.py) | Reutilizar a cache ou executar HTTP |
+| Comando `top` | [fitcli.py](../../../fitcli.py) | Receber argumentos, validar N e apresentar a saída |
+| `top_exercises` | [exercises.py](../../../fitlib/exercises.py) | Preparar os parâmetros e delegar a consulta |
+| `_format` | [exercises.py](../../../fitlib/exercises.py) | Selecionar a tradução inglesa e organizar os campos |
+| `get_list` | [api.py](../../../fitlib/api.py) | Paginar, aplicar a transformação e contar os itens aceites |
+| `get_data` | [api.py](../../../fitlib/api.py) | Reutilizar a cache ou executar HTTP |
 
 É por isso que a função A é curta: a paginação e o acesso HTTP não precisam de
 ser repetidos dentro dela.
@@ -113,18 +113,11 @@ que N se não houver mais exercícios válidos.
 - A ordenação depende da API; a função não volta a ordenar localmente os dados.
 - Não existe deduplicação adicional de IDs nesta alínea.
 
-Contrato completo: [CACHE.md](../CACHE.md). Pesquisa por músculo/categoria:
-[B_Exercises.md](B_Exercises.md).
+Contrato completo: [cache](../../shared/cache.md). Pesquisa por músculo/categoria:
+[pesquisa por músculo/categoria](b_search.md).
 
-## 6. O que verificar
+## Exemplo de entrada, processamento e saída
 
-| Situação | Comportamento esperado |
-|---|---|
-| `top 0` | Erro antes da consulta |
-| Exercício sem tradução inglesa | Ignorado sem consumir uma posição do limite |
-| N exige mais de uma página | Continuar pelo URL `next` |
-| Catálogo termina antes de N | Devolver os exercícios disponíveis |
-| `top 5 --refresh` | Atualizar os pedidos em vez de reutilizar resultados guardados |
-
-A ajuda pode ser verificada sem HTTP. As consultas dos exemplos podem aceder à
-API; a tabela descreve o comportamento esperado, não uma nova execução real.
+- **Entrada:** `top 2`, com três exercícios recentes: um sem tradução inglesa e dois com tradução.
+- **Processamento:** Consultar por ordem de criação e ignorar o exercício sem inglês, continuando até reunir dois resultados.
+- **Saída:** Lista JSON com os dois exercícios aceites, incluindo ID, nome, categoria, equipamentos, músculos e descrição.

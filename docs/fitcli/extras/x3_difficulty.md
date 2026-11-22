@@ -144,7 +144,7 @@ Considere-se o exercício fictício `Single-Leg Deficit Deadlift`, com quatro m�
 }
 ```
 
-O ID e os dados são simulados, servindo apenas para demonstrar o funcionamento do algoritmo.
+Os dados deste exemplo ilustram o cálculo da pontuação.
 
 ### Outros exemplos simulados
 
@@ -240,16 +240,8 @@ Para mais informações, consultar a [documentação da cache](../../shared/cach
 
 Consequentemente, o resultado deve ser interpretado como uma estimativa baseada nos dados disponíveis.
 
-## 10. Verificação
+## Exemplo de entrada, processamento e saída
 
-| Cenário | Resultado esperado |
-|---|---|
-| ID inferior a 1 | Erro de validação |
-| Exercício sem tradução inglesa | Erro de validação |
-| Várias palavras avançadas | Apenas +2 pontos |
-| Pontuação igual a 1 | `iniciante` |
-| Pontuação igual a 2 ou 3 | `intermédio` |
-| Pontuação igual ou superior a 4 | `avançado` |
-| Utilização de `--refresh` | Nova consulta aos dados públicos |
-
-Os exemplos apresentados são ilustrativos e não representam uma nova validação da API real.
+- **Entrada:** Nome `Barbell squat`, quatro músculos e equipamento `Barbell`.
+- **Processamento:** Somar 2 pontos pelos músculos e 1 pelo equipamento; o nome não acrescenta palavras avançadas ou de apoio.
+- **Saída:** Pontuação 3, nível `intermédio` e razões com os pontos atribuídos.

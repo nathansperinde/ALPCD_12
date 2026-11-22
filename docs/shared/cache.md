@@ -3,7 +3,7 @@
 ## Objetivo
 
 Reutilizar respostas públicas sem misturar dados de contas. Implementação em
-`fitlib/api.py`; visão geral no [README oficial](../README.md).
+`fitlib/api.py`; visão geral no [README oficial](../../README.md).
 
 ## Funcionamento
 
@@ -27,7 +27,7 @@ aceites por `transform` para aplicar `max_items`.
 
 - `get_data` e `get_list`: entrada pública para respostas/páginas.
 - `_load_cache`, `_get_cached_data`, `_save_cache`, `_write_cache`: leitura,
-  validação, atualização e escrita segura, sem camadas adicionais.
+  validação, atualização e escrita atómica.
 - `request` e `get_list(token=...)`: pedidos autenticados, sempre fora da cache.
 - `exercises`: alíneas A–E; `extras`: consultas adicionais; `workouts`: treinos.
   As três partes usam o mesmo contrato de API.
@@ -43,25 +43,21 @@ api.get_data("muscle/", cache_mode="memory")
 api.get_list("muscle/", cache_mode="none")
 ```
 
-Na CLI, top/search/difficulty/ingredient expõem `--refresh`. Os restantes comandos
-mantêm as opções anteriores; não se adicionaram flags para uniformizar à força.
+Na CLI, `top`, `search`, `difficulty` e `ingredient` expõem `--refresh`.
 
 ## Política e limitações
 
-Esta secção descreve o comportamento atual: memory está disponível, mas não é
-selecionado pelos consumidores atuais. A revisão documental não alterou a escolha
-dos modos.
+`memory` está disponível em chamadas à biblioteca; os comandos usam `disk`.
 
-- Consultas públicas: manter `disk` predefinido, sem repetir o argumento em todos
-  os pontos. Não forçar utilização de memory/none se não houver necessidade.
+- Consultas públicas usam `disk` por predefinição.
 - Login, criação de conta, tokens, templates e POSTs: sem cache HTTP. O keyring é
   persistência de credenciais, não a cache pública.
 - Cálculos, JSON locais e CSV não precisam de outra cache de pedidos.
 - Expirados podem permanecer no ficheiro enquanto não houver nova gravação;
   continuam inválidos para leitura. A escrita atómica não coordena escritores concorrentes.
-- Reorganizar ficheiros não altera chaves, TTL, endpoints ou política de expiração.
 
-## Verificação
+## Exemplo de entrada, processamento e saída
 
-Usar HTTP simulado, relógio controlado e cache em directório temporário: verificar
-os três modos, TTL, refresh, paginação, filtros e o bypass da cache quando existe token.
+- **Entrada:** duas chamadas a `api.get_data("muscle/")` durante o período de validade.
+- **Processamento:** a primeira consulta obtém e guarda a resposta; a segunda lê a entrada válida em disco.
+- **Saída:** o objeto JSON da resposta em ambas as chamadas, sem novo pedido HTTP na segunda.
