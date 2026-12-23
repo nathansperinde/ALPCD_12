@@ -45,6 +45,17 @@ def _format(exercise: dict) -> dict[str, Any] | None:
     }
 
 
+def get_exercise(exercise_id: int) -> dict:
+    """Obtém um exercício da wger com os campos normalizados."""
+
+    raw = api.get_data(f"exerciseinfo/{exercise_id}/")
+    exercise = _format(raw)
+
+    if exercise is None:
+        raise ValueError(f"Exercício #{exercise_id} sem nome em inglês.")
+    
+    return exercise
+
 # [A] TOP
 # Exercícios mais recentes
 
@@ -406,3 +417,65 @@ def write_workout_csv(workout: dict[str, list[dict[str, Any]]], path: Path) -> N
                     for field in CSV_FIELDS if field != "target"
                 }
                 writer.writerow({"target": target, **row})
+
+
+# [TP2 C] Preparação dos treinos para a análise de força
+
+def read_workout_csv(path: Path) -> dict[str, list[dict[str, Any]]]:
+    """Ler os IDs por alvo do CSV do FITCLI e cargas de referência opcionais."""
+    workout = {}
+
+    with Path(path).open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+
+        if not reader.fieldnames or not {"target", "id"}.issubset(reader.fieldnames):
+            raise ValueError("O CSV deve conter as colunas target e id.")
+
+        for row in reader:
+            target = (row["target"] or "").strip()
+            exercise_id = (row["id"] or "").strip()
+
+            if not target or not exercise_id.isdecimal() or int(exercise_id) <= 0:
+                raise ValueError(f"Linha {reader.line_num}: indique um alvo e um ID positivo.")
+
+            entry = {"id": int(exercise_id)}
+            load = (row.get("reference_load_lb") or "").strip()
+
+            if load:
+                try:
+                    reference_load = float(load)
+                except ValueError as error:
+                    raise ValueError(f"Linha {reader.line_num}: carga de referência inválida em lb.") from error
+
+                entry["reference_load_lb"] = reference_load
+
+            workout.setdefault(target, []).append(entry)
+
+    if not workout:
+        raise ValueError("O CSV não contém exercícios.")
+
+    return workout
+
+
+def resolve_workout_exercises(workout: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """Recuperar os exercícios completos por ID, mantendo os grupos e cargas opcionais."""
+    resolved = {}
+    fetched = {}
+
+    for target, entries in workout.items():
+        resolved[target] = []
+
+        for entry in entries:
+            exercise_id = entry["id"]
+
+            if exercise_id not in fetched:
+                fetched[exercise_id] = get_exercise(exercise_id)
+
+            exercise = fetched[exercise_id].copy()
+
+            if "reference_load_lb" in entry:
+                exercise["reference_load_lb"] = entry["reference_load_lb"]
+
+            resolved[target].append(exercise)
+
+    return resolved

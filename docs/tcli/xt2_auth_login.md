@@ -1,133 +1,143 @@
-# XTcli — Login e sessão guardada
+# XTCLI — Login e sessão guardada
 
-> **Código:** `tcli.py` · **Entrada interativa:** `connection_questionary()`
+## Objetivo
 
-## Funcionamento
+Obter um access token através do login com credenciais ou da renovação da
+sessão guardada, para que o TCLI possa executar operações autenticadas.
 
-### Objetivo e dados da sessão
+## 1. Funções
 
-Entrar numa conta com credenciais ou renovar uma sessão previamente guardada.
-A criação de conta tem um [guia próprio](xt3_auth_registration.md).
+### Implementadas em `tcli.py`
 
-| Dado | Utilização | Persistência |
-|---|---|---|
-| Palavra-passe | Pedido de login | Não é guardada pelo código |
-| Access token | Pedidos da sessão atual | Memória do processo |
-| Refresh token | Renovar o access token | Keyring: serviço `FITCLI-wger`, chave do utilizador |
-| `last_username` | Identificar a última conta | Outra entrada no mesmo serviço do keyring |
+| Função | Entrada | Saída | Funcionamento |
+|---|---|---|---|
+| `connection_questionary()` | Escolhas e credenciais introduzidas no terminal | Access token ou `None` | Permite escolher login ou registo. Tenta renovar a sessão do nome indicado e, quando necessário, pede a palavra-passe. |
+| `login_account(dados)` | Dicionário com `username` e `password` | Dicionário da resposta de login | Chama `post_data()` no endpoint `allauth/app/v1/auth/login`. |
+| `refresh_login(name)` | Nome de utilizador ou `None` | Novo access token ou `None` | Lê o refresh token do keyring, solicita a renovação e verifica o access token recebido. |
+| `verify_access_token(token)` | Access token | `True`, `False` ou exceção | Envia POST a `api/v2/token/verify`. Devolve `False` para HTTP 400 ou 401, e `True` quando a resposta é bem-sucedida. Outros erros originam `RuntimeError`. |
+| `save_token(name, token)` | Chave e valor a guardar | Booleano | Guarda o valor no keyring, no serviço `FITCLI-wger`. Devolve `False` e apresenta mensagem se a gravação falhar. |
 
-### Escolha e nome da conta
+### Funções reutilizadas
 
-```mermaid
-flowchart TD
-start(["Ligar a uma conta?"]) --> choice{"Ação"}
-    choice -->|Criar conta| register["Delegar no guia de criação de contas"]
-    choice -->|Fazer login| ask["Pedir nome e remover espaços exteriores"]
-    ask --> valid{"Nome preenchido e não reservado?"}
-    valid -->|Não| ask
-    valid -->|Sim| restore["Tentar renovação: bloco B"]
-    choice -->|Não ou cancelar| finish(["Devolver None"])
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class ask,restore action
-    class register ok
-    class finish stop
-```
-
-### Tentar renovar a sessão guardada
-
-```mermaid
-flowchart TD
-start(["refresh_login: nome válido"]) --> read["Ler refresh token do keyring"]
-    read --> token{"Existe token textual não vazio?"}
-    token -->|Não| manual["Avançar para login manual: bloco C"]
-    token -->|Sim| renew["POST de renovação e validação da resposta"]
-    renew --> result{"Resultado"}
-    result -->|HTTP 400 ou 401| manual
-    result -->|Tokens válidos| save["Guardar refresh token; verificar access token"]
-    save --> verified{"Access token aceite?"}
-    verified -->|Sim| ready["Devolver access token"]
-    verified -->|Não| manual
-    result -->|Outra falha| error["Propagar erro ao fluxo de login"]
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class read,renew,save action
-    class ready ok
-    class error stop
-```
-
-Este bloco trata um nome já validado. Antes de ler o keyring, a função também
-rejeita nome ausente e a chave reservada `last_username`.
-
-**Ordem importante:** guardar a rotação do refresh token acontece antes da
-verificação do access token. Se o servidor já tiver substituído o token anterior,
-adiar a gravação poderia perder a sessão renovável. A verificação usa o bloco D.
-
-### Login com palavra-passe
-
-```mermaid
-flowchart TD
-ask(["Pedir palavra-passe oculta"]) --> valid{"Está preenchida?"}
-    valid -->|Não| retry["Recomeçar as perguntas de login"]
-    valid -->|Sim| request["POST de login com username e password"]
-    request --> result{"Meta autenticada e dois tokens válidos?"}
-    result -->|Não ou erro| again["Mostrar mensagem e oferecer repetição"]
-    result -->|Sim| verify["Verificar access token: bloco D"]
-    verify --> accepted{"Token aceite?"}
-    accepted -->|Sim| save["Guardar refresh token e última conta; devolver access token"]
-    accepted -->|Não ou erro| again
-    again -->|Confirmar| retry
-    again -->|Cancelar| finish(["Devolver None"])
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class ask,request,verify action
-    class save ok
-    class finish stop
-```
-
-Uma falha de gravação no keyring não impede devolver um access token já verificado.
-A tentativa de atualizar `last_username` ocorre apenas se o refresh token foi guardado.
-
-### Verificação do access token
-
-```mermaid
-flowchart TD
-start(["verify_access_token"]) --> request["POST em token/verify"]
-    request --> status{"Resposta HTTP"}
-    status -->|400 ou 401| rejected["Devolver False"]
-    status -->|Sucesso| accepted["Devolver True"]
-    status -->|Outro erro ou falha de rede| error["Lançar RuntimeError"]
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class request action
-    class accepted ok
-    class rejected,error stop
-```
-
-### Erros e cancelamento
-
-| Situação | Comportamento atual |
+| Função | Papel |
 |---|---|
-| Nome vazio ou `last_username` | Voltar a perguntar, sem enviar credenciais |
-| Token guardado rejeitado | Pedir palavra-passe |
-| Palavra-passe vazia | Voltar às perguntas de login |
-| Login incompleto ou token recusado | Mensagem e opção de nova tentativa |
-| Erro HTTP/rede/JSON | Mensagem controlada; renovação não trata todo erro como token expirado |
-| Falha de keyring | Permitir login manual ou manter a sessão já verificada em memória |
-| Cancelar uma pergunta, Ctrl+C ou fim da entrada | Terminar o fluxo sem token |
+| `post_data(url, dados)` | Envia o POST de login ou renovação e devolve a resposta como dicionário. |
+| `creation_questionary()` | Executa o registo quando o utilizador escolhe «Criar conta». |
+| `main()` | Utiliza o token obtido para abrir `authenticated_menu()`. |
 
-MFA e outras etapas adicionais não são concluídas pelo programa. O login não
-revela se a falha foi utilizador inexistente ou palavra-passe incorreta.
-O helper `post_data` está explicado em [navegação do TCLI](xt1_overwiew.md).
+O refresh token é guardado com o nome do utilizador como chave. O valor
+`last_username` identifica a última conta guardada e é também uma chave no
+keyring. O access token fica na memória da sessão. A palavra-passe é utilizada
+no pedido de login.
 
-## Exemplo de entrada, processamento e saída
+## 2. Funcionamento e ligação entre as funções
 
-- **Entrada:** Nome de uma conta com um refresh token válido no keyring.
-- **Processamento:** Renovar a sessão, guardar o novo refresh token e verificar o access token.
-- **Saída:** Sessão autenticada sem pedir palavra-passe. Se a renovação for rejeitada com HTTP 400/401, pedir as credenciais.
+### Escolha do login e renovação
 
-Voltar ao [README](../../README.md).
+```mermaid
+flowchart TD
+    inicio["connection_questionary"] --> ligar{"Deseja conectar-se?"}
+    ligar -->|Não| fim["Devolver None"]
+    ligar -->|Sim| escolha{"Escolha"}
+    escolha -->|Criar conta| registo["creation_questionary"]
+    escolha -->|Fazer login| nome["Pedir nome e limpar espaços"]
+    escolha -->|Cancelar| fim
+    nome --> valido{"Nome preenchido e diferente de last_username?"}
+    valido -->|Não| nome
+    valido -->|Sim| refresh["refresh_login"]
+    refresh --> token{"Resultado da renovação"}
+    token -->|Access token| sucesso["Devolver access token"]
+    token -->|Erro| retry
+    token -->|None| password["Pedir palavra-passe"]
+    password --> preenchida{"Palavra-passe preenchida?"}
+    preenchida -->|Não| nome
+    preenchida -->|Sim| login["login_account e post_data"]
+    login -->|Erro| retry
+    login -->|Resposta| meta{"Meta autenticada e tokens textuais?"}
+    meta -->|Sim| verify["verify_access_token"]
+    verify -->|Erro| retry
+    verify -->|Resposta| aceite{"Token aceite?"}
+    aceite -->|Sim| save["save_token"]
+    save --> sucesso
+    aceite -->|Não| retry{"Tentar novamente?"}
+    meta -->|Não| retry
+    retry -->|Sim| nome
+    retry -->|Não| fim
+    registo --> final["Devolver resultado do registo"]
+```
+
+Em `connection_questionary()`, um nome vazio ou reservado volta a ser pedido.
+Se a palavra-passe estiver vazia, retorna às perguntas de login. Depois do
+pedido, a função verifica se `meta.is_authenticated` é `True` e se
+`access_token` e `refresh_token` são strings preenchidas. Um token
+verificado permite concluir o login, mesmo se a gravação no keyring falhar.
+O cancelamento devolve `None`.
+
+### Renovar uma sessão guardada
+
+```mermaid
+flowchart TD
+    inicio["refresh_login"] --> nome{"Nome válido?"}
+    nome -->|Não| fim["Devolver None"]
+    nome -->|Sim| ler["keyring.get_password"]
+    ler --> existe{"Existe refresh token textual e preenchido?"}
+    existe -->|Não| fim
+    existe -->|Sim| post["post_data para tokens/refresh"]
+    post --> resposta{"Resultado do pedido"}
+    resposta -->|HTTP 400 ou 401| fim
+    resposta -->|Erro diferente| erro["Propagar RuntimeError"]
+    resposta -->|Sucesso| dados{"Data e tokens válidos?"}
+    dados -->|Não| erro
+    dados -->|Sim| guardar["save_token: guardar refresh recebido ou anterior"]
+    guardar --> verify["verify_access_token"]
+    verify --> aceite{"Token aceite?"}
+    aceite -->|Não| fim
+    aceite -->|Sim| saved{"Refresh guardado?"}
+    saved -->|Sim| ultima["save_token para last_username"]
+    ultima --> access["Devolver access token"]
+    saved -->|Não| access
+```
+
+A renovação recebe os tokens no campo `data`. Quando a resposta não contém
+um novo refresh token, utiliza o anterior. A gravação é tentada antes de
+verificar o access token para conservar o refresh token atualizado.
+`last_username` é atualizado após a verificação, se a gravação do refresh
+token tiver sido bem-sucedida.
+
+No login manual, os tokens chegam em `meta` e a verificação ocorre antes de
+`save_token()`. Os erros de login são apresentados por
+`connection_questionary()`, que permite ao utilizador tentar novamente.
+
+## 3. Exemplo de entrada e saída
+
+Exemplo estrutural do dicionário recebido por `login_account()`, com valores
+ilustrativos.
+
+```python
+{
+    "username": "<nome>",
+    "password": "<palavra-passe>"
+}
+```
+
+Uma resposta autenticada contém, entre outros campos, uma estrutura deste tipo.
+
+```json
+{
+    "meta": {
+        "is_authenticated": true,
+        "access_token": "<access_token>",
+        "refresh_token": "<refresh_token>"
+    }
+}
+```
+
+Se `verify_access_token()` devolver `True`, `connection_questionary()`
+tenta guardar o refresh token e apresenta a mensagem seguinte.
+
+```text
+Login realizado com sucesso!
+```
+
+O retorno é o access token, utilizado por `main()` para chamar
+`authenticated_menu()`.

@@ -2,7 +2,7 @@ import requests
 import questionary
 import keyring
 
-from fitlib import api, exercises, extras, workouts
+from fitlib import api, exercises, extras, strength_enrich, workouts
 from fitlib.api import HEADERS, HTTP_ERRORS
 
 
@@ -585,6 +585,67 @@ def create_workout():
     return workout
 
 
+# [TP2 C] Análise de força dos treinos locais
+
+def analyse_local_workout(workout):
+    gender = questionary.select("Género de referência:", choices=["male", "female"]).ask()
+
+    if gender is None:
+        raise KeyboardInterrupt
+
+    while True:
+        answer = questionary.text("Peso corporal em libras (lb):", default="180").ask()
+
+        if answer is None:
+            raise KeyboardInterrupt
+
+        try:
+            bodyweight_lb = float(answer)
+
+            if bodyweight_lb > 0:
+                break
+        except ValueError:
+            pass
+
+        print("Introduza um peso corporal positivo em lb.")
+
+    grouped = {}
+
+    for index, session in enumerate(workout["sessions"], start=1):
+        group = f"Sessão {index} — {session['name']}"
+        grouped[group] = []
+
+        for entry in session["exercises"]:
+            grouped[group].append({"id": entry["id"]})
+
+    result = strength_enrich.analyse_workout(
+        exercises.resolve_workout_exercises(grouped), gender, bodyweight_lb
+    )
+
+    print(f"\n{workout['name']} — {result['gender']}, {result['bodyweight_lb']:g} lb")
+
+    for session, items in result["workout"].items():
+        print(f"\n{session}")
+
+        for exercise in items:
+            print(f"  {exercise['name']}")
+            standards = exercise["reference_standards"]
+
+            if not exercise["coverage"]:
+                print("    Sem correspondência no StrengthLevel.")
+            elif "strength_error" in exercise:
+                print(f"    Erro ao obter standards: {exercise['strength_error']}")
+            elif standards is None:
+                print("    Sem standards para o peso corporal indicado.")
+            else:
+                print(f"    Peso corporal de referência: {standards['bodyweight_lb']:g} lb")
+
+                for level in strength_enrich.LEVELS:
+                    load = standards[level]
+                    value = f"{load:g} lb" if load is not None else "Indisponível"
+                    print(f"    {level}: {value}")
+
+
 # [TCLI] TEMPLATES WGER
 # Exportação e consulta
 # Exportar cria apenas um template privado; consultar não altera a conta.
@@ -606,10 +667,12 @@ def export_template(workout, token):
 
 def workout_actions(workout, token):
     action = questionary.select("O que deseja fazer?", choices=[
-        "Exportar como template", "Voltar"]).ask()
+        "Exportar como template", "Analisar níveis de força", "Voltar"]).ask()
 
     if action == "Exportar como template":
         export_template(workout, token)
+    elif action == "Analisar níveis de força":
+        analyse_local_workout(workout)
 
 
 def template_menu(token):

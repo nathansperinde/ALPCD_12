@@ -1,10 +1,12 @@
+import sys
 from collections.abc import Callable
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 
-from fitlib import exercises, extras
+from fitlib import exercises, extras, strength_enrich, strength_index
 
 
 # [BASE] CONFIGURAÇÃO
@@ -153,6 +155,50 @@ def workout(
         return plan
 
     run_action(action, as_json=csv_path is None)
+
+
+# [TP2 C] STRENGTH LEVEL
+# Enriquecimento de exercícios e análise de treinos
+
+@app.command()
+def enrich_exercise(
+    exercise_id: Annotated[int, typer.Argument(min=1, help="ID positivo do exercício na wger.")],
+) -> None:
+    """Enriquecer um exercício da wger com os standards do StrengthLevel em lb."""
+    def action() -> Any:
+        with redirect_stdout(sys.stderr):
+            exercise = exercises.get_exercise(exercise_id)
+            index = strength_index.fetch_full_index()
+            standards_cache = {}
+            return strength_enrich.enrich_exercise(exercise, index, standards_cache)
+
+    run_action(action)
+
+
+@app.command()
+def analyse_workout(
+    workout_path: Annotated[Path, typer.Argument(
+        exists=True, dir_okay=False, readable=True,
+        help="CSV com as colunas target e id. Coluna reference_load_lb facultativa (libras).",
+    )],
+    gender: Annotated[str, typer.Option("--gender", help="Género de referência: male ou female.")] = "male",
+    bodyweight_lb: Annotated[float, typer.Option(
+        "--bodyweight-lb", help="Peso corporal positivo de referência, em libras (lb).",
+    )] = 180,
+) -> None:
+    """Analisar os standards de força dos exercícios de um treino CSV."""
+    if gender not in ("male", "female"):
+        raise typer.BadParameter("Indique male ou female.", param_hint="--gender")
+    if bodyweight_lb <= 0:
+        raise typer.BadParameter("Indique um peso corporal positivo em lb.", param_hint="--bodyweight-lb")
+
+    def action() -> Any:
+        with redirect_stdout(sys.stderr):
+            workout = exercises.read_workout_csv(workout_path)
+            workout = exercises.resolve_workout_exercises(workout)
+            return strength_enrich.analyse_workout(workout, gender, bodyweight_lb)
+
+    run_action(action)
 
 
 # [X3] DIFFICULTY

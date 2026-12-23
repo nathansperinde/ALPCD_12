@@ -1,185 +1,174 @@
 # XWorkouts — Dados e operações dos treinos
 
-> **Código:** `fitlib/workouts.py` · **Interface que o utiliza:** `tcli.py`
+## Objetivo
 
-## Funcionamento
+Tratar a seleção dos exercícios, a validação e persistência dos treinos
+locais e a comunicação com as estruturas de templates da wger.
 
-### Objetivo e responsabilidades
+## 1. Funções
 
-Este módulo contém os dados e operações dos treinos: não faz as perguntas da
-interface. Os menus estão em [menus de treinos](xt4_workout_menus.md).
+### Implementadas em `fitlib/workouts.py`
 
-| Área | Funções | Dados envolvidos |
-|---|---|---|
-| Nomes e seleção | `exercise_name`, `filtered_exercises` | Catálogo público e escolhas do utilizador |
-| Persistência local | `validate_workout`, `save_workout`, `load_workout` | Dicionário do treino e JSON em workouts/ |
-| Leitura remota | `read_structure` | Estrutura privada mais detalhes públicos dos exercícios |
-| Exportação | `current_period`, `create_template` | Datas e POSTs autenticados do template |
+| Função | Entrada | Saída | Funcionamento |
+|---|---|---|---|
+| `exercise_name(exercise)` | Resposta de um exercício da wger com traduções | Nome ou string vazia | Procura primeiro a tradução portuguesa (7) e depois a inglesa (2). |
+| `validate_workout(workout)` | Dicionário do treino | O próprio dicionário validado ou `ValueError` | Verifica versão, nomes, sessões, músculos, IDs e séries. |
+| `save_workout(workout)` | Treino a guardar | `Path` do JSON criado | Valida o treino, prepara o nome do ficheiro e grava em `WORKOUTS_DIR`, escolhendo um sufixo livre. |
+| `load_workout(filename)` | Nome de ficheiro JSON | Dicionário validado | Verifica o caminho, lê o JSON e chama `validate_workout()`. |
+| `filtered_exercises(equipment, muscles)` | Listas de objetos de equipamento e músculos selecionados | Lista de dicionários com `id` e `name` | Consulta candidatos por músculo e aceita os que têm os equipamentos necessários disponíveis e um nome português ou inglês. |
+| `read_structure(ident, token)` | ID da rotina e token | Dicionário no formato de treino local | Consulta a estrutura privada, percorre dias e exercícios, converte as configurações de séries e recupera nomes e músculos. |
+| `current_period(weekly=False)` | Booleano facultativo | Dicionário de datas `start` e `end` | Calcula o início na segunda-feira da semana atual e o fim seis ou 83 dias depois. |
+| `create_template(workout, token)` | Treino local e token | Dicionário da rotina criada | Valida o treino, calcula o período e cria a rotina privada, dias, slots, entradas e configurações de séries. |
 
-### Filtrar candidatos e escolher nomes
+### Funções reutilizadas
 
-```mermaid
-flowchart TD
-start(["Equipamentos e músculos selecionados"]) --> ids["Extrair os IDs para o filtro"]
-    ids --> query["Consultar páginas públicas de exerciseinfo"]
-    query --> item["Examinar o próximo exercício"]
-    item --> allowed{"Todo equipamento exigido está disponível?"}
-    allowed -->|Não| more{"Restam exercícios?"}
-    allowed -->|Sim| name["Procurar português; depois inglês"]
-    name --> valid{"Existe nome?"}
-    valid -->|Sim| append["Acrescentar ID e nome"]
-    valid -->|Não| more
-    append --> more
-    more -->|Sim| item
-    more -->|Não| result["Devolver candidatos"]
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class ids,query,item,name action
-    class append,result ok
-```
+| Função | Papel |
+|---|---|
+| `api.get_list()` | Consultar o catálogo público de candidatos. |
+| `api.get_data()` | Obter os detalhes públicos de cada exercício pelo ID. |
+| `api.request(method, endpoint, token, data=None)` | Executar os GET e POST autenticados da estrutura e dos templates. |
+| `create_workout()`, `import_workout()`, `template_menu()`, `export_template()` | Funções de `tcli.py` que utilizam as operações do módulo. |
 
-A preferência é pelo idioma 7 (português), seguido do 2 (inglês). Os IDs mantêm-se;
-traduzir o nome não altera a identidade do exercício. Um exercício que exige um
-equipamento não disponível é excluído. A apresentação dos músculos continua a
-usar os campos recebidos, sem tradução automática de todos os termos.
+## 2. Funcionamento e ligação entre as funções
 
-### Guardar JSON sem sobrescrever
+### Filtrar exercícios e escolher nomes
 
 ```mermaid
 flowchart TD
-start(["save_workout"]) --> validate["Validar o dicionário do treino"]
-    validate --> path["Criar workouts/ e preparar o nome do ficheiro"]
-    path --> exists{"O caminho já existe?"}
-    exists -->|Sim| suffix["Experimentar sufixo numérico seguinte"]
-    suffix --> exists
-    exists -->|Não| write["Abrir em modo exclusivo e gravar JSON UTF-8"]
-    write --> result["Informar nome e devolver caminho"]
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class validate,path,suffix,write action
-    class result ok
+    inicio["filtered_exercises"] --> ids["Extrair IDs de equipamento e músculos"]
+    ids --> consulta["api.get_list: exerciseinfo por músculos"]
+    consulta --> item{"Restam exercícios candidatos?"}
+    item -->|Não| resultado["Devolver candidatos com ID e nome"]
+    item -->|Sim| equip{"Equipamento exigido está disponível?"}
+    equip -->|Não| item
+    equip -->|Sim| name["exercise_name"]
+    name --> valido{"Existe nome português ou inglês?"}
+    valido -->|Não| item
+    valido -->|Sim| guardar["Acrescentar ID e nome"]
+    guardar --> item
 ```
 
-O modo `x` impede sobrescrita mesmo se outro processo criar o nome escolhido
-antes da abertura. Esse caso pode resultar em erro; não existe nova tentativa
-interna depois de uma falha na abertura.
+`filtered_exercises()` compara os IDs de todos os equipamentos exigidos
+pelo exercício com os IDs disponíveis. `exercise_name()` percorre as
+traduções por ordem de preferência e devolve o primeiro nome preenchido.
 
-### Carregar um JSON local
+### Validar e persistir JSON
 
 ```mermaid
 flowchart TD
-start(["load_workout: nome do ficheiro"]) --> path["Construir o caminho dentro de workouts/"]
-    path --> allowed{"Nome simples, extensão JSON e destino autorizado?"}
-    allowed -->|Não| invalid["Lançar erro de caminho"]
-    allowed -->|Sim| read["Abrir e descodificar JSON"]
-    read --> validate["Validar o formato do treino"]
-    validate --> result["Devolver o treino sem voltar a gravar"]
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class path,read,validate action
-    class result ok
-    class invalid stop
+    guardar["save_workout"] --> validar1["validate_workout"]
+    validar1 --> nome["Criar pasta e preparar nome de ficheiro"]
+    nome --> livre{"O caminho já existe?"}
+    livre -->|Sim| suffix["Experimentar sufixo numérico"]
+    suffix --> livre
+    livre -->|Não| write["Abrir em modo x e escrever JSON"]
+    write --> path["Devolver Path"]
+    load["load_workout"] --> check{"Nome JSON dentro de workouts/?"}
+    check -->|Não| erro["Lançar ValueError"]
+    check -->|Sim| read["Ler JSON"]
+    read --> validar2["validate_workout"]
+    validar2 --> workout["Devolver treino"]
 ```
 
-Validação e erros de leitura podem subir ao menu. A verificação do destino
-resolvido também impede que um link simbólico aponte para fora da pasta autorizada.
+`WORKOUTS_DIR` identifica a pasta `workouts/` do projeto.
+`validate_workout()` verifica os seguintes campos.
 
-### Ler uma estrutura privada
+| Campo | Validação |
+|---|---|
+| `version` | Inteiro exatamente igual a 1. |
+| `name` do treino | String com 1 a 25 caracteres após remover espaços exteriores. |
+| `sessions` | Lista com 1 a 7 sessões. |
+| `name` da sessão | String com 1 a 20 caracteres após remover espaços exteriores. |
+| `muscles` | Lista de strings. |
+| `exercises` | Lista não vazia. |
+| `id` do exercício | Inteiro positivo. |
+| `name` do exercício | String não vazia. |
+| `sets` | Inteiro de 1 a 50. |
+
+`save_workout()` conserva os caracteres de palavra e hífenes do nome,
+substitui os restantes por underscores e procura um nome livre, acrescentando
+`_2`, `_3` e assim sucessivamente. A gravação em
+modo exclusivo `x` preserva os ficheiros anteriores. `load_workout()`
+verifica que o nome e o caminho resolvido correspondem a um JSON dentro da
+pasta autorizada.
+
+### Ler uma estrutura remota
 
 ```mermaid
 flowchart TD
-start(["read_structure: ID e token"]) --> request["GET autenticado da estrutura da rotina"]
-    request --> day["Percorrer dias ativos, slots e entradas"]
-    day --> simple{"Tipo e séries fixas são suportados?"}
-    simple -->|Não| invalid["Informar incompatibilidade"]
-    simple -->|Sim| public["Ler detalhes públicos e escolher nome do exercício"]
-    public --> name{"Há nome português ou inglês?"}
-    name -->|Não| invalid
-    name -->|Sim| build["Acrescentar exercícios e músculos às sessões"]
-    build --> result["Validar e devolver o treino local"]
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class request,day,public,build action
-    class result ok
-    class invalid stop
+    inicio["read_structure"] --> get["api.request GET routine/{id}/structure/"]
+    get --> dias["Percorrer dias ativos, slots e entradas"]
+    dias --> cfg{"Configuração de séries fixa válida?"}
+    cfg -->|Não| erro["Lançar ValueError"]
+    cfg -->|Sim| detalhes["api.get_data: exerciseinfo/{id}/"]
+    detalhes --> name["exercise_name"]
+    name --> existe{"Nome disponível?"}
+    existe -->|Não| erro
+    existe -->|Sim| session["Construir sessões, exercícios e músculos"]
+    session --> validar["validate_workout"]
+    validar --> resultado["Devolver treino local"]
 ```
 
-A leitura percorre todas as entradas e ignora os dias de descanso. Quantidades de séries devem
-ser finitas, inteiras, na iteração/operação suportadas, e respeitar a validação final.
+`read_structure()` ignora os dias de descanso e aceita uma configuração de
+séries por entrada, com tipo normal, dia custom, iteração 1, operação `r`
+e valor finito inteiro. Os campos `max_set_nr_configs`, `config` e
+`requirements` devem estar ausentes ou vazios. Recupera o nome do exercício, transforma o número
+de séries em inteiro e reúne os músculos principais e secundários sem repetir
+nomes dentro da sessão. A estrutura final também inclui os identificadores
+da rotina, do dia e da entrada do slot.
 
-**Duas origens de dados:** estrutura da conta sem cache; detalhes públicos dos
-exercícios com a cache habitual. A estrutura privada nunca é guardada na cache pública.
-
-### Criar um template privado
+### Criar um template
 
 ```mermaid
 flowchart TD
-start(["create_template"]) --> validate["Validar treino e calcular datas"]
-    validate --> routine["POST da rotina: template privado"]
-    routine --> day["Criar dia da sessão"]
-    day --> slot["Criar slot e entrada do exercício"]
-    slot --> sets["Criar configuração fixa de séries"]
-    sets --> more{"Restam exercícios ou sessões?"}
-    more -->|Sim| day
-    more -->|Não| result["Devolver rotina criada"]
-    classDef action fill:#dbeafe,stroke:#2563eb,color:#172554
-    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef stop fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    class validate,routine,day,slot,sets action
-    class result ok
+    inicio["create_template"] --> validar["validate_workout"]
+    validar --> periodo["current_period"]
+    periodo --> rotina["api.request POST routine/"]
+    rotina --> mais_sessoes{"Restam sessões?"}
+    mais_sessoes -->|Não| resultado["Devolver rotina"]
+    mais_sessoes -->|Sim| day["POST day/"]
+    day --> mais_exercicios{"Restam exercícios da sessão?"}
+    mais_exercicios -->|Não| mais_sessoes
+    mais_exercicios -->|Sim| slot["POST slot/"]
+    slot --> entry["POST slot-entry/"]
+    entry --> sets["POST sets-config/"]
+    sets --> mais_exercicios
 ```
 
-É criado um dia por sessão, com slots e entradas para cada exercício.
+`current_period()` devolve a segunda-feira e o domingo da semana atual.
+Com `weekly=True`, o fim é calculado 83 dias após a segunda-feira.
 
-Se ocorrer falha ou cancelamento depois de criar a rotina, o código informa o ID
-possivelmente incompleto e não repete a exportação. **Não há rollback automático.**
-Uma falha no primeiro POST propaga-se diretamente, antes de existir o bloco de
-proteção da criação dos componentes.
+`create_template()` cria a rotina com `is_template=True`,
+`is_public=False` e `fit_in_week=True`. Cria um dia para cada sessão,
+e para cada exercício desse dia cria um slot, a entrada que referencia o
+ID do exercício e a configuração fixa de séries. Os campos `order` preservam
+a posição das sessões e exercícios. Se falhar uma operação após a criação
+da rotina, a função lança `RuntimeError` com o identificador do template incompleto.
 
-`current_period()` calcula o intervalo da segunda-feira atual até domingo.
-Com `weekly=True`, calcula 84 dias a partir dessa segunda-feira; essa opção
-não está disponível nos menus.
+## 3. Exemplo de entrada e saída
 
-### Formato e validação locais
+Treino no formato recebido por `validate_workout()` e `save_workout()`.
 
 ```json
 {
-  "version": 1,
-  "name": "Treino A",
-  "sessions": [{
-    "name": "Sessão A",
-    "muscles": ["Back"],
-    "exercises": [{"id": 1, "name": "Remada", "sets": 3}]
-  }]
+    "version": 1,
+    "name": "Treino A",
+    "sessions": [
+        {
+            "name": "Peito",
+            "muscles": ["Chest"],
+            "exercises": [
+                {"id": 73, "name": "Bench Press", "sets": 3}
+            ]
+        }
+    ]
 }
 ```
 
-O ID 1 serve apenas para ilustrar o formato do JSON.
+Se já existir `workouts/Treino_A.json`, `save_workout()` pode devolver o
+caminho `workouts/Treino_A_2.json` quando este estiver livre.
+`load_workout("Treino_A_2.json")` devolve o dicionário validado.
 
-| Campo | Validação atual |
-|---|---|
-| `version` | Inteiro exatamente igual a 1; bool não é aceite |
-| Nome do treino | Texto com 1–25 caracteres, desconsiderando espaços exteriores |
-| `sessions` | Lista com 1–7 sessões |
-| Nome da sessão | Texto com 1–20 caracteres, desconsiderando espaços exteriores |
-| `muscles` | Lista de nomes textuais |
-| `exercises` | Lista não vazia |
-| ID do exercício | Inteiro positivo |
-| Nome do exercício | Texto não vazio |
-| `sets` | Inteiro de 1 a 50 |
-
-A validação não elimina campos adicionais, não reescreve nomes e não significa
-que os IDs tenham sido confirmados remotamente. Ficheiros locais são dados do
-utilizador; não devem ser tratados como cache descartável.
-
-## Exemplo de entrada, processamento e saída
-
-- **Entrada:** Dicionário válido do treino `Treino A`, quando já existe `workouts/Treino_A.json`.
-- **Processamento:** Validar o formato, preparar o nome e procurar um sufixo numérico livre; abrir o destino em modo exclusivo.
-- **Saída:** `workouts/Treino_A_2.json`, se esse nome estiver livre, preservando o ficheiro anterior.
-
-Voltar ao [README](../../README.md).
+Na criação do template, `create_template()` utiliza esta sessão e este
+exercício para criar um dia, um slot, uma entrada para o ID 73 e uma
+configuração fixa de três séries.

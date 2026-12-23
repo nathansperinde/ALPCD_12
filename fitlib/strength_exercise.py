@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
-from strength_http import get_html
+from .strength_http import get_html
 
 
 # [BASE] EXPRESSÕES REGULARES E COLUNAS
